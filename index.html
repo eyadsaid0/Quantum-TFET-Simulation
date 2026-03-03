@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quantum Tunnel FET — Live Simulation</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;600;800&display=swap');
+
+  :root {
+    --bg:       #03050f;
+    --panel:    #080d1c;
+    --border:   #1a2540;
+    --ec:       #4fc3f7;
+    --ev:       #ef5350;
+    --efp:      #ce93d8;
+    --efn:      #ffcc02;
+    --tunnel:   #69ff47;
+    --glow-b:   #4fc3f7;
+    --glow-g:   #69ff47;
+    --glow-r:   #ef5350;
+    --text:     #c8d8f0;
+    --dim:      #4a5a7a;
+    --accent:   #69ff47;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Starfield bg */
+  body::before {
+    content:'';
+    position:fixed; inset:0;
+    background: radial-gradient(ellipse at 20% 50%, #0a1628 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 20%, #0d1a10 0%, transparent 50%),
+                radial-gradient(ellipse at 60% 80%, #160820 0%, transparent 50%);
+    pointer-events:none; z-index:0;
+  }
+
+  .container { position:relative; z-index:1; max-width:1300px; margin:0 auto; padding:24px; }
+
+  /* ── HEADER ── */
+  header {
+    text-align:center;
+    padding: 32px 0 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 28px;
+  }
+  header h1 {
+    font-family:'Syne', sans-serif;
+    font-size: clamp(1.6rem, 4vw, 2.8rem);
+    font-weight:800;
+    letter-spacing:-0.02em;
+    background: linear-gradient(90deg, var(--ec) 0%, var(--tunnel) 50%, var(--efn) 100%);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+    margin-bottom:8px;
+  }
+  header p {
+    font-size:0.78rem;
+    color: var(--dim);
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+  }
+
+  /* ── MAIN GRID ── */
+  .main-grid {
+    display:grid;
+    grid-template-columns: 1fr 340px;
+    gap: 20px;
+    align-items: start;
+  }
+
+  /* ── CANVAS PANEL ── */
+  .sim-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    position: relative;
+  }
+  .sim-panel-header {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border);
+    display:flex; align-items:center; justify-content:space-between;
+    font-size:0.72rem; letter-spacing:0.1em; text-transform:uppercase; color:var(--dim);
+  }
+  .live-dot {
+    width:8px; height:8px; border-radius:50%;
+    background:var(--tunnel);
+    box-shadow: 0 0 8px var(--tunnel);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.7)} }
+
+  canvas { display:block; width:100%; }
+
+  /* ── BAND DIAGRAM CANVAS ── */
+  .band-canvas-wrap {
+    padding: 10px 14px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .band-canvas-wrap label {
+    font-size:0.65rem; letter-spacing:0.1em; text-transform:uppercase;
+    color:var(--dim); display:block; margin-bottom:6px;
+  }
+
+  /* ── CONTROLS ── */
+  .controls {
+    display:flex; flex-direction:column; gap:14px;
+  }
+
+  .ctrl-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius:10px;
+    padding: 16px;
+  }
+  .ctrl-card h3 {
+    font-family:'Syne', sans-serif;
+    font-size:0.7rem;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color: var(--dim);
+    margin-bottom:14px;
+    padding-bottom:8px;
+    border-bottom:1px solid var(--border);
+  }
+
+  .slider-row {
+    margin-bottom:14px;
+  }
+  .slider-row:last-child { margin-bottom:0; }
+  .slider-label {
+    display:flex; justify-content:space-between; align-items:baseline;
+    margin-bottom:6px;
+  }
+  .slider-label span:first-child {
+    font-size:0.72rem; color:var(--text);
+  }
+  .slider-label .val {
+    font-size:0.75rem; font-weight:700;
+    color: var(--accent);
+    min-width:48px; text-align:right;
+  }
+
+  input[type=range] {
+    -webkit-appearance:none;
+    width:100%; height:4px;
+    background: var(--border);
+    border-radius:2px; outline:none; cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none;
+    width:14px; height:14px; border-radius:50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    cursor:pointer; transition: box-shadow 0.15s;
+  }
+  input[type=range]:hover::-webkit-slider-thumb {
+    box-shadow: 0 0 14px var(--accent);
+  }
+
+  /* ── METRICS ── */
+  .metrics {
+    display:grid; grid-template-columns:1fr 1fr; gap:8px;
+  }
+  .metric {
+    background: #0a1020;
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:10px 12px;
+  }
+  .metric-label {
+    font-size:0.6rem; letter-spacing:0.1em; text-transform:uppercase;
+    color:var(--dim); margin-bottom:4px;
+  }
+  .metric-val {
+    font-family:'Syne', sans-serif;
+    font-size:1.05rem; font-weight:700;
+    line-height:1;
+  }
+  .metric-val.blue  { color:var(--ec); text-shadow:0 0 10px var(--ec); }
+  .metric-val.green { color:var(--tunnel); text-shadow:0 0 10px var(--tunnel); }
+  .metric-val.red   { color:var(--ev); text-shadow:0 0 10px var(--ev); }
+  .metric-val.yellow{ color:var(--efn); text-shadow:0 0 10px var(--efn); }
+
+  /* ── MATERIAL SELECTOR ── */
+  .mat-grid {
+    display:grid; grid-template-columns:repeat(3,1fr); gap:6px;
+  }
+  .mat-btn {
+    background: #0a1020;
+    border: 1px solid var(--border);
+    border-radius:6px;
+    padding:6px 4px;
+    cursor:pointer;
+    font-family:'Space Mono', monospace;
+    font-size:0.65rem;
+    color:var(--dim);
+    transition:all 0.18s;
+    text-align:center;
+  }
+  .mat-btn:hover  { border-color:var(--accent); color:var(--accent); }
+  .mat-btn.active { border-color:var(--accent); color:var(--accent); background:#0d1a08;
+                    box-shadow:0 0 10px rgba(105,255,71,0.15); }
+
+  /* ── LEGEND ── */
+  .legend { display:flex; flex-wrap:wrap; gap:10px; margin-top:2px; }
+  .leg-item { display:flex; align-items:center; gap:5px; font-size:0.65rem; color:var(--dim); }
+  .leg-line { width:20px; height:2px; border-radius:1px; }
+  .leg-dot  { width:8px; height:8px; border-radius:50%; }
+
+  /* ── T(E) MINI CHART ── */
+  .te-chart { margin-top:10px; }
+
+  /* ── PLAY / SPEED ── */
+  .play-row { display:flex; gap:8px; align-items:center; }
+  .btn {
+    background:#0a1020; border:1px solid var(--border); border-radius:7px;
+    color:var(--text); font-family:'Space Mono', monospace; font-size:0.72rem;
+    padding:7px 14px; cursor:pointer; transition:all 0.15s;
+  }
+  .btn:hover { border-color:var(--accent); color:var(--accent); }
+  .btn.active { background:#0d1a08; border-color:var(--accent); color:var(--accent); }
+
+  .state-badge {
+    display:inline-block;
+    padding:3px 10px; border-radius:20px;
+    font-size:0.65rem; font-weight:700; letter-spacing:0.1em;
+    text-transform:uppercase;
+  }
+  .state-badge.on  { background:#0d1a08; color:var(--tunnel); border:1px solid var(--tunnel);
+                     box-shadow:0 0 8px rgba(105,255,71,0.2); }
+  .state-badge.off { background:#1a0a0a; color:var(--ev);     border:1px solid var(--ev); }
+
+  /* ── FOOTER NOTE ── */
+  footer {
+    margin-top:24px; padding-top:16px; border-top:1px solid var(--border);
+    font-size:0.65rem; color:var(--dim); text-align:center; letter-spacing:0.05em;
+  }
+  footer span { color:var(--text); }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>Quantum Tunnel FET — Live Simulation</h1>
+    <p>Realistic Nano-scale p-i-n TFET · BenDaniel-Duke Hamiltonian · Kane BTBT · 300K</p>
+  </header>
+
+  <div class="main-grid">
+
+    <!-- ── LEFT: SIMULATION CANVAS ── -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+
+      <!-- Main particle / wavefunction animation -->
+      <div class="sim-panel">
+        <div class="sim-panel-header">
+          <span>Electron Transport Simulation</span>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span id="stateLabel" class="state-badge off">OFF</span>
+            <div class="live-dot"></div>
+          </div>
+        </div>
+        <canvas id="mainCanvas" height="280"></canvas>
+
+        <div class="band-canvas-wrap">
+          <label>Energy Band Diagram  ·  E<sub>c</sub>, E<sub>v</sub>, E<sub>Fp</sub>, E<sub>Fn</sub></label>
+          <canvas id="bandCanvas" height="160"></canvas>
+        </div>
+      </div>
+
+      <!-- T(E) Spectrum -->
+      <div class="sim-panel">
+        <div class="sim-panel-header">
+          <span>Transmission Spectrum  T(E)  — Transfer Matrix Method</span>
+        </div>
+        <canvas id="teCanvas" height="160"></canvas>
+      </div>
+
+      <!-- Legend -->
+      <div class="legend" style="padding:0 4px;">
+        <div class="leg-item"><div class="leg-line" style="background:var(--ec)"></div>E<sub>c</sub> conduction band</div>
+        <div class="leg-item"><div class="leg-line" style="background:var(--ev)"></div>E<sub>v</sub> valence band</div>
+        <div class="leg-item"><div class="leg-line" style="background:var(--efp);height:1px;border-top:2px dashed var(--efp);"></div>E<sub>Fp</sub> quasi-Fermi (holes)</div>
+        <div class="leg-item"><div class="leg-line" style="background:var(--efn);height:1px;border-top:2px dashed var(--efn);"></div>E<sub>Fn</sub> quasi-Fermi (electrons)</div>
+        <div class="leg-item"><div class="leg-dot" style="background:var(--tunnel)"></div>Tunneling electron</div>
+        <div class="leg-item"><div class="leg-dot" style="background:rgba(105,255,71,0.3);border:1px solid var(--tunnel);width:16px;height:8px;border-radius:2px;"></div>BTBT region</div>
+      </div>
+
+    </div>
+
+    <!-- ── RIGHT: CONTROLS ── -->
+    <div class="controls">
+
+      <!-- Metrics -->
+      <div class="ctrl-card">
+        <h3>Live Metrics</h3>
+        <div class="metrics">
+          <div class="metric">
+            <div class="metric-label">Tunnel Prob.</div>
+            <div class="metric-val green" id="mT">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Drain Current</div>
+            <div class="metric-val yellow" id="mI">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">κ (channel)</div>
+            <div class="metric-val blue" id="mK">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Barrier Height</div>
+            <div class="metric-val red" id="mV">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">Gate Coupling α</div>
+            <div class="metric-val blue" id="mAlpha">—</div>
+          </div>
+          <div class="metric">
+            <div class="metric-label">SS (mV/dec)</div>
+            <div class="metric-val yellow" id="mSS">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gate voltage -->
+      <div class="ctrl-card">
+        <h3>Bias Voltages</h3>
+        <div class="slider-row">
+          <div class="slider-label"><span>Gate Voltage V<sub>GS</sub></span><span class="val" id="vVgs">0.0 V</span></div>
+          <input type="range" id="sVgs" min="-0.5" max="1.5" step="0.01" value="0.0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Drain Voltage V<sub>DS</sub></span><span class="val" id="vVds">0.5 V</span></div>
+          <input type="range" id="sVds" min="0.05" max="1.0" step="0.01" value="0.5">
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Probe Energy E</span><span class="val" id="vEprobe">0.15 eV</span></div>
+          <input type="range" id="sEprobe" min="0.01" max="0.5" step="0.005" value="0.15">
+        </div>
+      </div>
+
+      <!-- Device geometry -->
+      <div class="ctrl-card">
+        <h3>Device Geometry</h3>
+        <div class="slider-row">
+          <div class="slider-label"><span>Channel Length L<sub>ch</sub></span><span class="val" id="vLch">15 nm</span></div>
+          <input type="range" id="sLch" min="3" max="40" step="1" value="15">
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Oxide Thickness t<sub>ox</sub></span><span class="val" id="vTox">2 nm</span></div>
+          <input type="range" id="sTox" min="1" max="8" step="0.5" value="2">
+        </div>
+      </div>
+
+      <!-- Material selector -->
+      <div class="ctrl-card">
+        <h3>Channel Material</h3>
+        <div class="mat-grid" id="matGrid">
+          <button class="mat-btn active" data-mat="InAs">InAs</button>
+          <button class="mat-btn" data-mat="GaAs">GaAs</button>
+          <button class="mat-btn" data-mat="Ge">Ge</button>
+          <button class="mat-btn" data-mat="Si">Si</button>
+          <button class="mat-btn" data-mat="InGaAs">InGaAs</button>
+          <button class="mat-btn" data-mat="GaSb">GaSb</button>
+        </div>
+        <div style="margin-top:10px;font-size:0.65rem;color:var(--dim);line-height:1.6;">
+          <span id="matInfo">InAs: m*=0.026m₀ · Eg=0.354eV · ε=15.15</span>
+        </div>
+      </div>
+
+      <!-- Animation controls -->
+      <div class="ctrl-card">
+        <h3>Animation</h3>
+        <div class="play-row" style="margin-bottom:10px;">
+          <button class="btn active" id="btnPlay" onclick="togglePlay()">⏸ Pause</button>
+          <button class="btn" onclick="resetSim()">↺ Reset</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Particle Speed</span><span class="val" id="vSpeed">1.0×</span></div>
+          <input type="range" id="sSpeed" min="0.2" max="3" step="0.1" value="1.0">
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Particle Count</span><span class="val" id="vNpart">12</span></div>
+          <input type="range" id="sNpart" min="3" max="30" step="1" value="12">
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <footer>
+    <span>BenDaniel-Duke TMM</span> · Transfer Matrix Method · Kane BTBT Model ·
+    <span>GaSb(p+)/[Channel](i)/InAs(n+)</span> · Fermi-Dirac T=300K ·
+    Physics: TISE, Landauer Formula, Poisson Coupling
+  </footer>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+// MATERIAL DATABASE
+// ═══════════════════════════════════════════════════════════════════════
+const MATS = {
+  InAs:   { m:0.026, Eg:0.354, eps:15.15, chi:4.90, name:'InAs',   label:'InAs: m*=0.026m₀ · Eg=0.354eV · ε=15.15' },
+  GaAs:   { m:0.067, Eg:1.424, eps:12.90, chi:4.07, name:'GaAs',   label:'GaAs: m*=0.067m₀ · Eg=1.424eV · ε=12.9'  },
+  Ge:     { m:0.220, Eg:0.664, eps:16.00, chi:4.00, name:'Ge',     label:'Ge: m*=0.22m₀ · Eg=0.664eV · ε=16.0'     },
+  Si:     { m:0.360, Eg:1.124, eps:11.70, chi:4.05, name:'Si',     label:'Si: m*=0.36m₀ · Eg=1.124eV · ε=11.7'     },
+  InGaAs: { m:0.041, Eg:0.740, eps:13.90, chi:4.50, name:'InGaAs', label:'InGaAs: m*=0.041m₀ · Eg=0.74eV · ε=13.9' },
+  GaSb:   { m:0.039, Eg:0.726, eps:15.70, chi:4.06, name:'GaSb',   label:'GaSb: m*=0.039m₀ · Eg=0.726eV · ε=15.7'  },
+};
+const SRC_MAT = { m:0.039, Eg:0.726, eps:15.70, chi:4.06, Ev_offset:0.56 }; // GaSb source
+
+// ═══════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════
+let state = {
+  Vgs: 0.0, Vds: 0.5, Eprobe: 0.15,
+  Lch: 15, tox: 2,
+  mat: MATS.InAs,
+  speed: 1.0, Npart: 12,
+  playing: true, t: 0,
+  particles: [],
+  T_spectrum: null,
+  E_spectrum: null,
+};
+
+// ═══════════════════════════════════════════════════════════════════════
+// PHYSICS
+// ═══════════════════════════════════════════════════════════════════════
+const HBAR = 1.0545718e-34, M0 = 9.10938e-31, Q = 1.60218e-19;
+const KB = 1.38065e-23, T_K = 300;
+const KT_eV = KB * T_K / Q;           // ≈ 0.02585 eV
+const EPS0 = 8.854187e-12;
+
+function gateAlpha(tox_nm, Lch_nm, eps_ch) {
+  const eps_ox = 25.0 * EPS0;
+  const Cox = eps_ox / (tox_nm * 1e-9);
+  const Cch = eps_ch * EPS0 / (Lch_nm * 1e-9);
+  return Cox / (Cox + Cch);
+}
+
+function buildBands(s) {
+  const mat = s.mat;
+  const alpha = gateAlpha(s.tox, s.Lch, mat.eps);
+
+  // Source built-in (GaSb p+)
+  const Eg_src = SRC_MAT.Eg, chi_src = SRC_MAT.chi;
+  const chi_ch  = mat.chi,   Eg_ch   = mat.Eg;
+
+  // Band alignment: ΔEc = χ_ch - χ_src
+  const dEc = chi_ch - chi_src;
+
+  // Broken-gap for GaSb/InAs: Ev_GaSb > Ec_InAs
+  // Ev_src relative to Ec_ch (ref=0):
+  const Ev_src_ref = Eg_src - dEc;  // if positive → Type III (broken gap)
+
+  // Source EFp: just below Ev_src
+  const EFp = Ev_src_ref - 0.05;
+  const EFn = EFp + s.Vds;
+
+  // Gate modulates channel Ec
+  const Ec_ch_vg0 = 0.0;
+  const V_gate_eff = alpha * s.Vgs;
+  const Ec_ch_top  = Ec_ch_vg0 - V_gate_eff;  // gate lowers Ec
+  const Ec_ch_eff  = Math.max(Ec_ch_top, -0.1);
+  const Ev_ch      = Ec_ch_eff - Eg_ch;
+
+  // Drain Ec tilted by Vds
+  const Ec_drain_entry = Ec_ch_eff;
+  const Ec_drain_exit  = Ec_ch_eff - s.Vds * 0.8;
+
+  return { EFp, EFn, Ec_ch_eff, Ev_ch, Ev_src_ref, alpha, dEc,
+           Eg_ch, Eg_src, V_gate_eff, Ec_drain_exit };
+}
+
+// TMM for rectangular barrier (fast, for animation)
+function tmmRect(E_eV, Ec_eV, Eg_eV, L_nm, m_m0) {
+  // Source region: E free; channel: barrier = Ec_eV; drain: free
+  const dE_ch = E_eV - Ec_eV;
+  const m = m_m0 * M0;
+  const L = L_nm * 1e-9;
+
+  let k_src, k_drn;
+  const dE_src = E_eV * Q;
+  const dE_drn = E_eV * Q;
+  k_src = dE_src > 0 ? Math.sqrt(2 * m * dE_src) / HBAR : 1e6;
+  k_drn = k_src;
+
+  if (dE_ch * Q > 0) {
+    // Above barrier: propagating inside
+    const k_ch = Math.sqrt(2 * m * dE_ch * Q) / HBAR;
+    const sin2 = Math.sin(k_ch * L) ** 2;
+    const T = 1 / (1 + ((k_src * k_src - k_ch * k_ch) ** 2) * sin2 / (4 * k_src * k_src * k_ch * k_ch));
+    return Math.min(Math.max(T, 0), 1);
+  } else {
+    // Sub-barrier: evanescent
+    const kappa = Math.sqrt(2 * m * (-dE_ch) * Q) / HBAR;
+    const sinh2 = Math.sinh(kappa * L) ** 2;
+    const T = 1 / (1 + ((k_src * k_src + kappa * kappa) ** 2) * sinh2 / (4 * k_src * k_src * kappa * kappa));
+    return Math.max(T, 1e-30);
+  }
+}
+
+function computeKappa(E_eV, Ec_eV, m_m0) {
+  const dE = (Ec_eV - E_eV) * Q;
+  if (dE <= 0) return 0;
+  return Math.sqrt(2 * m_m0 * M0 * dE) / HBAR * 1e-9; // nm⁻¹
+}
+
+// Fermi-Dirac
+function fermi(E, EF) { return 1 / (1 + Math.exp((E - EF) / KT_eV)); }
+
+// Landauer current (simplified)
+function landauerI(T_val, bands) {
+  // I ≈ (2q/h) × T × kT × [f_S - f_D] integrated over window
+  const { EFp, EFn } = bands;
+  const dE = Math.max(EFn - EFp, 0.001);
+  const I = 2 * Q * Q / (6.626e-34) * T_val * dE * Q; // [A]
+  return I;
+}
+
+// Kane BTBT current density (simplified)
+function kaneJ(F_Vm, m_r_m0, Eg_eV) {
+  if (F_Vm < 1e4) return 0;
+  const m_r = m_r_m0 * M0;
+  const Eg_J = Eg_eV * Q;
+  const A = Q ** 3 * Math.sqrt(2 * m_r / Eg_J) / (4 * Math.PI ** 2 * HBAR ** 2);
+  const B = Math.PI * Math.sqrt(m_r) * Eg_J ** 1.5 / (2 * Math.sqrt(2) * HBAR * Q);
+  return A * F_Vm ** 2 * Math.exp(-B / F_Vm);
+}
+
+function computeSpectrum(s, bands, N=120) {
+  const { Ec_ch_eff, EFp, EFn } = bands;
+  const Emin = EFp - 0.1, Emax = Math.max(Ec_ch_eff + 0.3, EFn + 0.1);
+  const Es = [], Ts = [];
+  for (let i = 0; i < N; i++) {
+    const E = Emin + (Emax - Emin) * i / (N - 1);
+    const T = tmmRect(E, Ec_ch_eff, s.mat.Eg, s.Lch, s.mat.m);
+    Es.push(E); Ts.push(T);
+  }
+  return { Es, Ts };
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PARTICLES
+// ═══════════════════════════════════════════════════════════════════════
+function spawnParticle(canvasW, T_prob, isTunneling) {
+  return {
+    x: 0,
+    y: 100 + (Math.random() - 0.5) * 60,
+    vx: (0.8 + Math.random() * 0.8) * state.speed,
+    vy: (Math.random() - 0.5) * 0.3,
+    r: 3.5,
+    phase: Math.random() * Math.PI * 2,
+    T: T_prob,
+    decided: false,
+    reflected: false,
+    tunneling: false,
+    alpha: 1.0,
+    trail: [],
+    waveMode: false,
+    waveAmp: 0,
+    wavePhase: Math.random() * Math.PI * 2,
+    age: 0,
+  };
+}
+
+function initParticles() {
+  state.particles = [];
+  for (let i = 0; i < state.Npart; i++) {
+    const p = spawnParticle(800, 0.5, false);
+    p.x = -i * 60 * (1 + Math.random() * 0.5);
+    state.particles.push(p);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// CANVAS SETUP
+// ═══════════════════════════════════════════════════════════════════════
+const mainCanvas = document.getElementById('mainCanvas');
+const bandCanvas = document.getElementById('bandCanvas');
+const teCanvas   = document.getElementById('teCanvas');
+const ctxM = mainCanvas.getContext('2d');
+const ctxB = bandCanvas.getContext('2d');
+const ctxT = teCanvas.getContext('2d');
+
+function resizeCanvases() {
+  const w = mainCanvas.parentElement.clientWidth;
+  mainCanvas.width = w; mainCanvas.style.width = w + 'px';
+  bandCanvas.width = w; bandCanvas.style.width = w + 'px';
+  teCanvas.width   = teCanvas.parentElement.clientWidth;
+  teCanvas.style.width = teCanvas.parentElement.clientWidth + 'px';
+}
+resizeCanvases();
+window.addEventListener('resize', resizeCanvases);
+
+// ═══════════════════════════════════════════════════════════════════════
+// DRAW — MAIN CANVAS (Particle animation)
+// ═══════════════════════════════════════════════════════════════════════
+function drawMain(bands) {
+  const W = mainCanvas.width, H = mainCanvas.height;
+  ctxM.clearRect(0, 0, W, H);
+
+  const { Ec_ch_eff, Ev_ch, Ev_src_ref, EFp, EFn, alpha } = bands;
+  const T_prob = tmmRect(state.Eprobe, Ec_ch_eff, state.mat.Eg, state.Lch, state.mat.m);
+
+  // Region boundaries in canvas coords
+  const Ls_px = W * 0.22;   // source width
+  const Lch_frac = Math.min(state.Lch / 80, 0.35);
+  const Lch_px = W * Lch_frac;
+  const bStart = Ls_px;
+  const bEnd   = bStart + Lch_px;
+  const Ld_px  = W * 0.25;
+
+  // ── Background regions ──
+  // Source (p+)
+  const gSrc = ctxM.createLinearGradient(0, 0, Ls_px, 0);
+  gSrc.addColorStop(0, 'rgba(239,83,80,0.06)');
+  gSrc.addColorStop(1, 'rgba(239,83,80,0.02)');
+  ctxM.fillStyle = gSrc; ctxM.fillRect(0, 0, Ls_px, H);
+
+  // Channel (barrier)
+  const gCh = ctxM.createLinearGradient(bStart, 0, bEnd, 0);
+  const barrierAlpha = 0.04 + 0.14 * (1 - T_prob);
+  gCh.addColorStop(0, `rgba(79,195,247,${barrierAlpha * 2})`);
+  gCh.addColorStop(0.5, `rgba(79,195,247,${barrierAlpha * 3})`);
+  gCh.addColorStop(1, `rgba(79,195,247,${barrierAlpha * 2})`);
+  ctxM.fillStyle = gCh; ctxM.fillRect(bStart, 0, Lch_px, H);
+
+  // Drain (n+)
+  const gDrn = ctxM.createLinearGradient(bEnd, 0, W, 0);
+  gDrn.addColorStop(0, 'rgba(105,255,71,0.02)');
+  gDrn.addColorStop(1, 'rgba(105,255,71,0.07)');
+  ctxM.fillStyle = gDrn; ctxM.fillRect(bEnd, 0, W - bEnd, H);
+
+  // ── Region labels ──
+  ctxM.font = '700 10px Syne, sans-serif';
+  ctxM.letterSpacing = '2px';
+  ctxM.textAlign = 'center';
+  ctxM.fillStyle = 'rgba(239,83,80,0.5)'; ctxM.fillText('p+ SOURCE', Ls_px * 0.5, 18);
+  ctxM.fillStyle = 'rgba(79,195,247,0.5)'; ctxM.fillText('CHANNEL', bStart + Lch_px * 0.5, 18);
+  ctxM.fillStyle = 'rgba(105,255,71,0.5)'; ctxM.fillText('n+ DRAIN', bEnd + (W - bEnd) * 0.5, 18);
+
+  // ── Junction dashed lines ──
+  ctxM.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctxM.lineWidth = 1; ctxM.setLineDash([4, 4]);
+  ctxM.beginPath(); ctxM.moveTo(bStart, 0); ctxM.lineTo(bStart, H); ctxM.stroke();
+  ctxM.beginPath(); ctxM.moveTo(bEnd, 0); ctxM.lineTo(bEnd, H); ctxM.stroke();
+  ctxM.setLineDash([]);
+
+  // ── Wavefunction visualization (evanescent decay in barrier) ──
+  const Ymid = H * 0.5;
+  const waveH = 45;
+
+  // Draw WF in source (oscillating)
+  ctxM.beginPath();
+  for (let xi = 0; xi < bStart; xi += 2) {
+    const phase = xi * 0.28 + state.t * 2.5;
+    const amp = waveH * (0.7 + 0.3 * Math.sin(xi * 0.04));
+    const y = Ymid + amp * Math.sin(phase);
+    xi === 0 ? ctxM.moveTo(xi, y) : ctxM.lineTo(xi, y);
+  }
+  const wfGrad = ctxM.createLinearGradient(0, 0, bStart, 0);
+  wfGrad.addColorStop(0, 'rgba(79,195,247,0.0)');
+  wfGrad.addColorStop(0.3, 'rgba(79,195,247,0.5)');
+  wfGrad.addColorStop(1, 'rgba(79,195,247,0.7)');
+  ctxM.strokeStyle = wfGrad; ctxM.lineWidth = 1.5; ctxM.stroke();
+
+  // WF inside barrier: evanescent decay
+  const kappa = computeKappa(state.Eprobe, Ec_ch_eff, state.mat.m);
+  ctxM.beginPath();
+  for (let xi = bStart; xi <= bEnd; xi += 2) {
+    const t_norm = (xi - bStart) / Lch_px;
+    const decay = Math.exp(-kappa * t_norm * state.Lch);
+    const phase = xi * 0.28 + state.t * 2.5;
+    const y = Ymid + waveH * decay * Math.sin(phase);
+    xi === bStart ? ctxM.moveTo(xi, y) : ctxM.lineTo(xi, y);
+  }
+  const decayGrad = ctxM.createLinearGradient(bStart, 0, bEnd, 0);
+  decayGrad.addColorStop(0, `rgba(79,195,247,0.7)`);
+  decayGrad.addColorStop(1, `rgba(79,195,247,${0.7 * T_prob})`);
+  ctxM.strokeStyle = decayGrad; ctxM.lineWidth = 1.5; ctxM.stroke();
+
+  // WF after barrier: transmitted (scaled by T)
+  const sqrtT = Math.sqrt(T_prob);
+  ctxM.beginPath();
+  for (let xi = bEnd; xi < W; xi += 2) {
+    const phase = xi * 0.28 + state.t * 2.5;
+    const y = Ymid + waveH * sqrtT * Math.sin(phase);
+    xi === bEnd ? ctxM.moveTo(xi, y) : ctxM.lineTo(xi, y);
+  }
+  const txGrad = ctxM.createLinearGradient(bEnd, 0, W, 0);
+  txGrad.addColorStop(0, `rgba(105,255,71,${sqrtT * 0.8})`);
+  txGrad.addColorStop(1, 'rgba(105,255,71,0.0)');
+  ctxM.strokeStyle = txGrad; ctxM.lineWidth = 1.5; ctxM.stroke();
+
+  // ── Particles ──
+  const tunnelX = bStart + Lch_px;
+
+  state.particles.forEach(p => {
+    // Trail
+    if (p.trail.length > 1) {
+      for (let i = 1; i < p.trail.length; i++) {
+        const ta = (i / p.trail.length) * 0.35 * p.alpha;
+        ctxM.strokeStyle = p.tunneling
+          ? `rgba(105,255,71,${ta})`
+          : `rgba(79,195,247,${ta})`;
+        ctxM.lineWidth = 1;
+        ctxM.beginPath();
+        ctxM.moveTo(p.trail[i-1].x, p.trail[i-1].y);
+        ctxM.lineTo(p.trail[i].x, p.trail[i].y);
+        ctxM.stroke();
+      }
+    }
+
+    // Core
+    const r = p.r;
+    const col = p.tunneling ? '105,255,71' : p.reflected ? '239,83,80' : '79,195,247';
+    const glow = ctxM.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
+    glow.addColorStop(0, `rgba(${col},${p.alpha})`);
+    glow.addColorStop(0.5, `rgba(${col},${p.alpha * 0.5})`);
+    glow.addColorStop(1, `rgba(${col},0)`);
+    ctxM.beginPath(); ctxM.arc(p.x, p.y, r * 3, 0, Math.PI * 2);
+    ctxM.fillStyle = glow; ctxM.fill();
+
+    ctxM.beginPath(); ctxM.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctxM.fillStyle = `rgba(${col},${p.alpha})`;
+    ctxM.fill();
+
+    // Quantum uncertainty "halo" inside barrier
+    if (p.x > bStart && p.x < bEnd) {
+      const t_norm = (p.x - bStart) / Lch_px;
+      const decayFactor = Math.exp(-kappa * t_norm * state.Lch * 0.5);
+      if (decayFactor > 0.05) {
+        ctxM.beginPath();
+        ctxM.arc(p.x, p.y, r * (2 + 3 * Math.sin(state.t * 4 + p.wavePhase)), 0, Math.PI*2);
+        ctxM.strokeStyle = `rgba(79,195,247,${decayFactor * 0.3})`;
+        ctxM.lineWidth = 1; ctxM.stroke();
+      }
+    }
+  });
+
+  // ── Probability label over barrier ──
+  const barMid = bStart + Lch_px * 0.5;
+  ctxM.font = '600 11px Syne, sans-serif';
+  ctxM.textAlign = 'center';
+  ctxM.fillStyle = T_prob > 0.1 ? 'rgba(105,255,71,0.9)' : 'rgba(79,195,247,0.8)';
+  ctxM.fillText(`T = ${T_prob.toExponential(2)}`, barMid, H - 30);
+  ctxM.font = '400 9px Space Mono, monospace';
+  ctxM.fillStyle = 'rgba(200,216,240,0.4)';
+  ctxM.fillText(`κ = ${computeKappa(state.Eprobe, Ec_ch_eff, state.mat.m).toFixed(2)} nm⁻¹`, barMid, H - 16);
+
+  return { bStart, bEnd, T_prob, Lch_px };
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// DRAW — BAND DIAGRAM
+// ═══════════════════════════════════════════════════════════════════════
+function drawBand(bands, bStart, bEnd) {
+  const W = bandCanvas.width, H = bandCanvas.height;
+  ctxB.clearRect(0, 0, W, H);
+
+  const { Ec_ch_eff, Ev_ch, Ev_src_ref, EFp, EFn } = bands;
+
+  // Energy → Y mapping
+  const Emin = Math.min(Ev_src_ref, Ev_ch, EFp) - 0.3;
+  const Emax = Math.max(0.5, Ec_ch_eff + 0.4, EFn + 0.1);
+  const eToY = E => H - (H - 10) * (E - Emin) / (Emax - Emin) - 5;
+
+  // ── Grid lines ──
+  ctxB.strokeStyle = 'rgba(26,37,64,0.8)'; ctxB.lineWidth = 1;
+  for (let E = Math.ceil(Emin * 4) / 4; E <= Emax; E += 0.25) {
+    const y = eToY(E);
+    ctxB.beginPath(); ctxB.moveTo(0, y); ctxB.lineTo(W, y); ctxB.stroke();
+    ctxB.fillStyle = 'rgba(74,90,122,0.6)'; ctxB.font = '9px Space Mono';
+    ctxB.textAlign = 'left'; ctxB.fillText(E.toFixed(2) + 'eV', 4, y - 2);
+  }
+
+  // Build Ec, Ev profiles
+  const N = W;
+  const Ec_pts = [], Ev_pts = [];
+  for (let i = 0; i < N; i++) {
+    const fx = i / N;
+    const px = fx * W;
+    let Ec, Ev;
+    if (px < bStart) {
+      // Source: linearly rises to Ec_src_surface ~ 0
+      const f = px / bStart;
+      Ec = 0 + f * 0; Ev = Ev_src_ref - f * (Ev_src_ref - (-0.15));
+    } else if (px <= bEnd) {
+      // Channel: flat at Ec_ch_eff, tilted by Vds
+      const f = (px - bStart) / (bEnd - bStart);
+      Ec = Ec_ch_eff + f * (-state.Vds * 0.4);
+      Ev = Ec - state.mat.Eg;
+    } else {
+      // Drain: tilted down by Vds
+      const f = (px - bEnd) / (W - bEnd);
+      Ec = Ec_ch_eff - state.Vds * 0.4 - f * (state.Vds * 0.4);
+      Ev = Ec - state.mat.Eg;
+    }
+    Ec_pts.push({ x: px, y: eToY(Ec), E: Ec });
+    Ev_pts.push({ x: px, y: eToY(Ev), E: Ev });
+  }
+
+  // ── Filled band shading ──
+  // Below Ev (valence band filled)
+  ctxB.beginPath();
+  ctxB.moveTo(0, H);
+  Ev_pts.forEach(p => ctxB.lineTo(p.x, p.y));
+  ctxB.lineTo(W, H); ctxB.closePath();
+  const vFill = ctxB.createLinearGradient(0, 0, 0, H);
+  vFill.addColorStop(0, 'rgba(239,83,80,0.0)');
+  vFill.addColorStop(1, 'rgba(239,83,80,0.15)');
+  ctxB.fillStyle = vFill; ctxB.fill();
+
+  // Above Ec (conduction band states)
+  ctxB.beginPath();
+  ctxB.moveTo(0, 0);
+  Ec_pts.forEach(p => ctxB.lineTo(p.x, p.y));
+  ctxB.lineTo(W, 0); ctxB.closePath();
+  const cFill = ctxB.createLinearGradient(0, 0, 0, H);
+  cFill.addColorStop(0, 'rgba(79,195,247,0.12)');
+  cFill.addColorStop(1, 'rgba(79,195,247,0.0)');
+  ctxB.fillStyle = cFill; ctxB.fill();
+
+  // BTBT region: where Ev_src > Ec_ch
+  if (Ev_src_ref > Ec_ch_eff + 0.02) {
+    // Shade the tunnel window
+    const x1 = bStart * 0.6, x2 = bEnd * 0.4;
+    const y1 = eToY(Ev_src_ref), y2 = eToY(Ec_ch_eff);
+    ctxB.fillStyle = 'rgba(105,255,71,0.12)';
+    ctxB.fillRect(x1, Math.min(y1, y2), x2 - x1, Math.abs(y2 - y1));
+    ctxB.strokeStyle = 'rgba(105,255,71,0.4)';
+    ctxB.lineWidth = 1; ctxB.setLineDash([3, 3]);
+    ctxB.strokeRect(x1, Math.min(y1, y2), x2 - x1, Math.abs(y2 - y1));
+    ctxB.setLineDash([]);
+    // BTBT label
+    ctxB.font = 'bold 9px Syne';
+    ctxB.fillStyle = 'rgba(105,255,71,0.7)';
+    ctxB.textAlign = 'center';
+    ctxB.fillText('BTBT', (x1 + x2) / 2, Math.min(y1, y2) - 3);
+  }
+
+  // ── Draw Ec ──
+  ctxB.beginPath();
+  Ec_pts.forEach((p, i) => i === 0 ? ctxB.moveTo(p.x, p.y) : ctxB.lineTo(p.x, p.y));
+  ctxB.strokeStyle = '#4fc3f7'; ctxB.lineWidth = 2.5; ctxB.setLineDash([]); ctxB.stroke();
+
+  // ── Draw Ev ──
+  ctxB.beginPath();
+  Ev_pts.forEach((p, i) => i === 0 ? ctxB.moveTo(p.x, p.y) : ctxB.lineTo(p.x, p.y));
+  ctxB.strokeStyle = '#ef5350'; ctxB.lineWidth = 2.5; ctxB.stroke();
+
+  // ── EFp ──
+  const yEFp = eToY(EFp);
+  ctxB.beginPath(); ctxB.moveTo(0, yEFp); ctxB.lineTo(bStart * 1.1, yEFp);
+  ctxB.strokeStyle = '#ce93d8'; ctxB.lineWidth = 1.8; ctxB.setLineDash([5, 3]); ctxB.stroke();
+  ctxB.fillStyle = '#ce93d8'; ctxB.font = '9px Space Mono'; ctxB.textAlign = 'left';
+  ctxB.fillText('EFp', 4, yEFp - 3); ctxB.setLineDash([]);
+
+  // ── EFn ──
+  const yEFn = eToY(EFn);
+  ctxB.beginPath(); ctxB.moveTo(bEnd * 0.9, yEFn); ctxB.lineTo(W, yEFn);
+  ctxB.strokeStyle = '#ffcc02'; ctxB.lineWidth = 1.8; ctxB.setLineDash([5, 3]); ctxB.stroke();
+  ctxB.fillStyle = '#ffcc02'; ctxB.font = '9px Space Mono'; ctxB.textAlign = 'right';
+  ctxB.fillText('EFn', W - 4, yEFn - 3); ctxB.setLineDash([]);
+
+  // ── Probe energy line ──
+  const yE = eToY(state.Eprobe);
+  ctxB.beginPath(); ctxB.moveTo(0, yE); ctxB.lineTo(W, yE);
+  ctxB.strokeStyle = 'rgba(255,204,2,0.35)'; ctxB.lineWidth = 1; ctxB.setLineDash([2, 4]); ctxB.stroke();
+  ctxB.setLineDash([]);
+
+  // ── Labels Ec, Ev at right ──
+  ctxB.font = '9px Space Mono'; ctxB.textAlign = 'right';
+  const Ec_last = Ec_pts[W - 1];
+  ctxB.fillStyle = '#4fc3f7'; ctxB.fillText('Ec', W - 4, Ec_last.y - 3);
+  const Ev_last = Ev_pts[W - 1];
+  ctxB.fillStyle = '#ef5350'; ctxB.fillText('Ev', W - 4, Ev_last.y + 11);
+
+  // ── Tunneling arrow ──
+  if (state.T_spectrum) {
+    const T_at_probe = tmmRect(state.Eprobe, Ec_ch_eff, state.mat.Eg, state.Lch, state.mat.m);
+    if (T_at_probe > 1e-10) {
+      const arrX = bStart + (bEnd - bStart) * 0.5;
+      const yIn = eToY(state.Eprobe), yOut = eToY(state.Eprobe);
+      ctxB.strokeStyle = `rgba(105,255,71,${Math.min(T_at_probe * 5 + 0.1, 0.9)})`;
+      ctxB.lineWidth = 2; ctxB.setLineDash([]);
+      ctxB.beginPath(); ctxB.moveTo(bStart - 5, yIn); ctxB.lineTo(bEnd + 5, yOut); ctxB.stroke();
+      // arrowhead
+      ctxB.beginPath();
+      ctxB.moveTo(bEnd + 5, yOut);
+      ctxB.lineTo(bEnd - 4, yOut - 5);
+      ctxB.lineTo(bEnd - 4, yOut + 5);
+      ctxB.fillStyle = `rgba(105,255,71,0.7)`;
+      ctxB.fill();
+    }
+  }
+
+  // ── Gate oxide hatching ──
+  ctxB.strokeStyle = 'rgba(200,216,240,0.08)'; ctxB.lineWidth = 1;
+  for (let y = 0; y < H; y += 8) {
+    ctxB.beginPath(); ctxB.moveTo(bStart - 5, y); ctxB.lineTo(bEnd + 5, y); ctxB.stroke();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// DRAW — T(E) SPECTRUM
+// ═══════════════════════════════════════════════════════════════════════
+function drawSpectrum(bands) {
+  const W = teCanvas.width, H = teCanvas.height;
+  ctxT.clearRect(0, 0, W, H);
+
+  const { Es, Ts } = computeSpectrum(state, bands);
+  state.T_spectrum = { Es, Ts };
+  state.E_spectrum = Es;
+
+  const Emin = Es[0], Emax = Es[Es.length - 1];
+  const eToX = E => (E - Emin) / (Emax - Emin) * (W - 60) + 40;
+  const tToY = T => {
+    const logT = Math.log10(Math.max(T, 1e-20));
+    return H - 20 - (logT + 20) / 20 * (H - 35);
+  };
+
+  // ── Grid ──
+  ctxT.strokeStyle = 'rgba(26,37,64,0.8)'; ctxT.lineWidth = 1;
+  for (let logT = -20; logT <= 0; logT += 4) {
+    const y = tToY(Math.pow(10, logT));
+    if (y > 0 && y < H) {
+      ctxT.beginPath(); ctxT.moveTo(40, y); ctxT.lineTo(W, y); ctxT.stroke();
+      ctxT.fillStyle = 'rgba(74,90,122,0.7)'; ctxT.font = '8px Space Mono';
+      ctxT.textAlign = 'right'; ctxT.fillText(`10^${logT}`, 36, y + 3);
+    }
+  }
+
+  // ── Bias window shade ──
+  const { EFp, EFn, Ec_ch_eff } = bands;
+  const x1 = eToX(Math.max(EFp, Emin)), x2 = eToX(Math.min(EFn, Emax));
+  if (x2 > x1) {
+    ctxT.fillStyle = 'rgba(255,204,2,0.06)';
+    ctxT.fillRect(x1, 0, x2 - x1, H);
+  }
+
+  // ── Ec marker ──
+  const xEc = eToX(Ec_ch_eff);
+  if (xEc > 40 && xEc < W) {
+    ctxT.strokeStyle = 'rgba(79,195,247,0.4)'; ctxT.lineWidth = 1; ctxT.setLineDash([3, 3]);
+    ctxT.beginPath(); ctxT.moveTo(xEc, 0); ctxT.lineTo(xEc, H); ctxT.stroke();
+    ctxT.setLineDash([]);
+    ctxT.fillStyle = 'rgba(79,195,247,0.6)'; ctxT.font = '8px Space Mono';
+    ctxT.textAlign = 'center';
+    ctxT.fillText('Ec', xEc, 10);
+  }
+
+  // ── T(E) curve (log scale) ──
+  ctxT.beginPath();
+  let started = false;
+  for (let i = 0; i < Es.length; i++) {
+    const x = eToX(Es[i]), y = tToY(Ts[i]);
+    if (y >= 0 && y <= H) {
+      if (!started) { ctxT.moveTo(x, y); started = true; }
+      else ctxT.lineTo(x, y);
+    } else {
+      if (started) { ctxT.moveTo(x, Math.max(0, Math.min(H, y))); }
+    }
+  }
+  const tGrad = ctxT.createLinearGradient(40, 0, W, 0);
+  tGrad.addColorStop(0, 'rgba(79,195,247,0.9)');
+  tGrad.addColorStop(0.5, 'rgba(105,255,71,0.9)');
+  tGrad.addColorStop(1, 'rgba(255,204,2,0.9)');
+  ctxT.strokeStyle = tGrad; ctxT.lineWidth = 2; ctxT.stroke();
+
+  // Fill under curve
+  ctxT.beginPath();
+  ctxT.moveTo(eToX(Es[0]), H);
+  Es.forEach((E, i) => ctxT.lineTo(eToX(E), tToY(Ts[i])));
+  ctxT.lineTo(eToX(Es[Es.length - 1]), H); ctxT.closePath();
+  const fillGrad = ctxT.createLinearGradient(0, 0, 0, H);
+  fillGrad.addColorStop(0, 'rgba(105,255,71,0.06)');
+  fillGrad.addColorStop(1, 'rgba(105,255,71,0.0)');
+  ctxT.fillStyle = fillGrad; ctxT.fill();
+
+  // ── Probe energy dot ──
+  const xP = eToX(state.Eprobe);
+  const T_p = tmmRect(state.Eprobe, Ec_ch_eff, state.mat.Eg, state.Lch, state.mat.m);
+  const yP = tToY(T_p);
+  if (xP > 40 && xP < W && yP > 0 && yP < H) {
+    ctxT.beginPath(); ctxT.arc(xP, yP, 5, 0, Math.PI * 2);
+    ctxT.fillStyle = '#ffcc02';
+    ctxT.shadowColor = '#ffcc02'; ctxT.shadowBlur = 10;
+    ctxT.fill(); ctxT.shadowBlur = 0;
+    ctxT.strokeStyle = '#ffcc02'; ctxT.lineWidth = 1; ctxT.setLineDash([2, 4]);
+    ctxT.beginPath(); ctxT.moveTo(xP, yP); ctxT.lineTo(xP, H); ctxT.stroke();
+    ctxT.setLineDash([]);
+  }
+
+  // ── Axis labels ──
+  ctxT.fillStyle = 'rgba(200,216,240,0.6)'; ctxT.font = '9px Space Mono';
+  ctxT.textAlign = 'center';
+  // X ticks
+  for (let E = Math.ceil(Emin * 4) / 4; E <= Emax; E += 0.25) {
+    const x = eToX(E);
+    if (x > 40 && x < W - 10) {
+      ctxT.fillText(E.toFixed(2), x, H - 4);
+    }
+  }
+  ctxT.save(); ctxT.translate(12, H / 2); ctxT.rotate(-Math.PI / 2);
+  ctxT.fillText('log T(E)', 0, 0); ctxT.restore();
+  ctxT.fillText('Energy (eV)', W / 2, H - 4);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// UPDATE PARTICLES
+// ═══════════════════════════════════════════════════════════════════════
+function updateParticles(bStart, bEnd, T_prob) {
+  const W = mainCanvas.width;
+  const H = mainCanvas.height;
+  const Ymid = H * 0.5;
+
+  state.particles.forEach(p => {
+    p.age++;
+    // Trail
+    p.trail.push({ x: p.x, y: p.y });
+    if (p.trail.length > 18) p.trail.shift();
+
+    // Decision at barrier entry
+    if (!p.decided && p.x >= bStart) {
+      p.decided = true;
+      if (Math.random() < T_prob) {
+        p.tunneling = true;
+      } else {
+        p.reflected = true;
+        p.vx = -p.vx * 0.9;
+      }
+    }
+
+    // Fade when reflected and moving back left
+    if (p.reflected && p.x < bStart * 0.2) {
+      p.alpha -= 0.04;
+    }
+
+    // Decay inside barrier (visual slowing)
+    if (p.x > bStart && p.x < bEnd) {
+      const kappa = computeKappa(state.Eprobe,
+        buildBands(state).Ec_ch_eff, state.mat.m);
+      const decay_factor = Math.exp(-kappa * (p.x - bStart) / (bEnd - bStart) * state.Lch * 0.3);
+      p.vx *= 0.994;  // slight damping
+      p.y += Math.sin(p.age * 0.3 + p.wavePhase) * 0.5;  // quantum jitter
+    }
+
+    // Exit fade
+    if (p.x > W * 0.92) p.alpha -= 0.05;
+
+    // Move
+    p.x += p.vx * state.speed;
+    p.y += p.vy;
+    p.y += Math.sin(p.age * 0.05 + p.phase) * 0.4;  // gentle oscillation
+
+    // Keep near Ymid
+    p.vy += (Ymid - p.y) * 0.005;
+    p.vy *= 0.95;
+  });
+
+  // Remove dead particles + spawn new ones
+  state.particles = state.particles.filter(p => p.alpha > 0.05);
+
+  while (state.particles.length < state.Npart) {
+    const p = spawnParticle(W, T_prob, false);
+    p.x = -20 - Math.random() * 80;
+    p.y = Ymid + (Math.random() - 0.5) * 60;
+    state.particles.push(p);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// UPDATE METRICS
+// ═══════════════════════════════════════════════════════════════════════
+function updateMetrics(bands, T_prob) {
+  const kappa = computeKappa(state.Eprobe, bands.Ec_ch_eff, state.mat.m);
+  const I = landauerI(T_prob, bands);
+  const I_uA = I * 1e6;
+  const alpha = bands.alpha;
+
+  // Subthreshold swing estimate: SS ≈ kT/q * ln(10) / (dlogT/dVgs)
+  // Numerical: slightly perturb Vgs
+  const dVgs = 0.02;
+  const bandsP = buildBands({ ...state, Vgs: state.Vgs + dVgs });
+  const T_p = tmmRect(state.Eprobe, bandsP.Ec_ch_eff, state.mat.Eg, state.Lch, state.mat.m);
+  const dlogT = (Math.log10(Math.max(T_p, 1e-30)) - Math.log10(Math.max(T_prob, 1e-30)));
+  const SS = dlogT !== 0 ? Math.abs(dVgs * 1000 / dlogT) : 999;
+
+  document.getElementById('mT').textContent = T_prob.toExponential(2);
+  document.getElementById('mI').textContent = I_uA < 0.001
+    ? (I_uA * 1e3).toExponential(1) + ' nA'
+    : I_uA.toFixed(3) + ' μA';
+  document.getElementById('mK').textContent = kappa.toFixed(2) + ' nm⁻¹';
+  document.getElementById('mV').textContent = bands.Ec_ch_eff.toFixed(3) + ' eV';
+  document.getElementById('mAlpha').textContent = alpha.toFixed(3);
+  document.getElementById('mSS').textContent = SS > 500 ? '>500' : SS.toFixed(0);
+
+  // State badge
+  const badge = document.getElementById('stateLabel');
+  if (T_prob > 0.01) {
+    badge.textContent = 'ON'; badge.className = 'state-badge on';
+  } else {
+    badge.textContent = 'OFF'; badge.className = 'state-badge off';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// MAIN ANIMATION LOOP
+// ═══════════════════════════════════════════════════════════════════════
+let frameCount = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  if (!state.playing) return;
+
+  state.t += 0.016 * state.speed;
+  frameCount++;
+
+  const bands = buildBands(state);
+  const T_prob = tmmRect(state.Eprobe, bands.Ec_ch_eff, state.mat.Eg, state.Lch, state.mat.m);
+
+  const { bStart, bEnd } = drawMain(bands);
+  updateParticles(bStart, bEnd, T_prob);
+  drawBand(bands, bStart, bEnd);
+
+  // Redraw spectrum every 30 frames (less often, more expensive)
+  if (frameCount % 30 === 0) {
+    drawSpectrum(bands);
+  }
+
+  updateMetrics(bands, T_prob);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// CONTROLS WIRING
+// ═══════════════════════════════════════════════════════════════════════
+function wireSlider(id, valId, key, fmt, cb) {
+  const el = document.getElementById(id);
+  const vEl = document.getElementById(valId);
+  el.addEventListener('input', () => {
+    state[key] = parseFloat(el.value);
+    vEl.textContent = fmt(state[key]);
+    if (cb) cb();
+  });
+}
+
+wireSlider('sVgs',   'vVgs',   'Vgs',   v => v.toFixed(2) + ' V',  () => { drawSpectrum(buildBands(state)); initParticles(); });
+wireSlider('sVds',   'vVds',   'Vds',   v => v.toFixed(2) + ' V',  null);
+wireSlider('sEprobe','vEprobe','Eprobe',v => v.toFixed(3) + ' eV', null);
+wireSlider('sLch',   'vLch',   'Lch',   v => v.toFixed(0) + ' nm', () => { drawSpectrum(buildBands(state)); });
+wireSlider('sTox',   'vTox',   'tox',   v => v.toFixed(1) + ' nm', null);
+wireSlider('sSpeed', 'vSpeed', 'speed', v => v.toFixed(1) + '×',   null);
+wireSlider('sNpart', 'vNpart', 'Npart', v => v.toFixed(0),          initParticles);
+
+// Material buttons
+document.getElementById('matGrid').querySelectorAll('.mat-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mat-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.mat = MATS[btn.dataset.mat];
+    document.getElementById('matInfo').textContent = state.mat.label;
+    initParticles();
+    drawSpectrum(buildBands(state));
+  });
+});
+
+function togglePlay() {
+  state.playing = !state.playing;
+  document.getElementById('btnPlay').textContent = state.playing ? '⏸ Pause' : '▶ Play';
+  document.getElementById('btnPlay').classList.toggle('active', state.playing);
+}
+function resetSim() { initParticles(); state.t = 0; }
+
+// ═══════════════════════════════════════════════════════════════════════
+// KICK OFF
+// ═══════════════════════════════════════════════════════════════════════
+initParticles();
+drawSpectrum(buildBands(state));
+animate();
+</script>
+</body>
+</html>
